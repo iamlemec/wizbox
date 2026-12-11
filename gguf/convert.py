@@ -147,9 +147,7 @@ def convert(args: argparse.Namespace) -> Path:
 
     tokenizer = AutoTokenizer.from_pretrained(backbone_dir, local_files_only=True, trust_remote_code=False)
     head = linear_head_payload(meta, state, tokenizer, provenance)
-    # Bind the exact JSON head to the GGUF, including preprocessing and thresholds.
     head_json = json.dumps(head, sort_keys=True, indent=2, allow_nan=False) + "\n"
-    head_hash = hashlib.sha256(head_json.encode("utf-8")).hexdigest()
 
     class DetectorModel(ModernBertModel):
         model_arch = ModernBertModel.model_arch
@@ -164,7 +162,6 @@ def convert(args: argparse.Namespace) -> Path:
             self.gguf_writer.add_string("wizard_boxer.metadata", json.dumps(meta, sort_keys=True))
             self.gguf_writer.add_string("wizard_boxer.export", json.dumps(provenance, sort_keys=True))
             self.gguf_writer.add_string("wizard_boxer.output", "mean-embeddings")
-            self.gguf_writer.add_string("wizard_boxer.head_sha256", head_hash)
             self.gguf_writer.add_bool("wizard_boxer.normalize_embeddings", False)
 
     ftype = {"f32": gguf.LlamaFileType.ALL_F32, "f16": gguf.LlamaFileType.MOSTLY_F16,
@@ -189,7 +186,7 @@ def convert(args: argparse.Namespace) -> Path:
             }
             pending_config = Path(tmp) / "default.json"
             pending_config.write_text(json.dumps(bundle, indent=2) + "\n", encoding="utf-8")
-        # Each rename is atomic. A crash between them is detected by head_sha256.
+        # Publish both files before updating the bundled model configuration.
         os.replace(pending, outfile)
         os.replace(pending_head, headfile)
         if outfile.parent == BUNDLE_DIR:

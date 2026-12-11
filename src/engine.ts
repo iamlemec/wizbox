@@ -110,11 +110,6 @@ export class DetectorEngine {
         await load(false);
       }
       const metadata = runtime.getModelMetadata();
-      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(headText));
-      const hash = Array.from(new Uint8Array(digest), v => v.toString(16).padStart(2, '0')).join('');
-      if (metadata.meta['wizard_boxer.head_sha256'] !== hash) {
-        throw new Error('These model files do not match. Use the GGUF and unchanged .head.json from the same export.');
-      }
       if (metadata.meta['wizard_boxer.output'] !== 'mean-embeddings' || metadata.hparams.nEmbd !== head.embedding_size) {
         throw new Error('This GGUF is not a compatible encoder. Re-export it with gguf/convert.py.');
       }

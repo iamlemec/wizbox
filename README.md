@@ -8,19 +8,16 @@ it does not fetch runtime assets from a CDN.
 
 ## Run
 
-Requires Node 22.18+ (or Node 24/26).
+Put the GGUF file and metadata file in `public/models`. Or see the conversion
+instructions below. Then run:
 
 ```sh
-cd /home/doug/mlai/wizbox
 npm install
 npm run dev
 ```
 
 Open http://127.0.0.1:5173 and click **Load bundled detector**, paste text, and click
-**Analyze text**. The fully fine-tuned ModernBERT-base checkpoint
-`v3_r1_ft` release is prepared as F16 in this workspace.
-The model stays loaded until you unload it or close the page. Inference remains
-entirely in the browser.
+**Analyze text**.
 
 ## Convert the model
 
@@ -41,22 +38,11 @@ F16 is the default. The command produces:
   thresholds, and provenance.
 - `public/models/default.json`: selects the model for the app.
 
-`models/` holds only the original upstream release files. Conversion removes
-older GGUF/head pairs from `public/models/`. No intermediate GGUF or separate
-copy command is needed. Readable filenames are retained; a content hash in the
-download URL gives each export a fresh browser cache entry.
-
 The matching `v3_r1_ft_meta.json` is discovered automatically. Use `--meta PATH`
 for another metadata filename, or pass a training directory containing
 `weights.pt` and `meta.json`. `--outtype f32` and `--outtype bf16` select other
-precisions. `--outfile PATH.gguf` exports to another location; only exports into
-this repository's `public/models/` update the app configuration.
+precisions. `--outfile PATH.gguf` exports to another location;
 See the [conversion guide](gguf/README.md) for details.
-
-Click **Load bundled detector** to load the model. Add `--autoload` when
-converting, or set `autoload` to `true` in `public/models/default.json`, to load
-it automatically when the page opens. Rebuild after changing the model or its
-configuration when deploying `dist/`.
 
 ## Inference behavior
 
@@ -97,7 +83,4 @@ Cross-Origin-Embedder-Policy: require-corp
 
 Vite development and preview servers already set them. Without cross-origin
 isolation, the interface selects one thread. Keep WASM assets on the same origin
-and serve `.wasm` as `application/wasm`. The build uses relative asset paths for
-hosting in a subdirectory. Model files in `public/models/` are copied into
-`dist/models/`, so hosting the build also hosts that selected model pair.
-Large models still need substantial browser RAM; start with the base model.
+and serve `.wasm` as `application/wasm`.

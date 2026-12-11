@@ -49,9 +49,8 @@ downloaded; encoder weights come from the trained checkpoint. `--offline`
 uses cached assets. `--backbone-dir PATH` supplies local assets, or
 `--revision COMMIT` pins their Hugging Face revision.
 
-The GGUF records the SHA-256 of the exact JSON sidecar. Keep the files together
-and preserve the JSON bytes. Exports are written to temporary files before
-replacing the destination pair.
+The browser loads the configured GGUF and JSON head directly. Exports are
+written to temporary files before replacing the destination pair.
 
 ## Inference
 

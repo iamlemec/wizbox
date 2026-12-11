@@ -4,18 +4,19 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from importlib.metadata import version
 import json
 import logging
 import os
 from pathlib import Path
-import subprocess
-import sys
 import tempfile
 
 import torch
 from huggingface_hub import snapshot_download
 from safetensors.torch import load_file
 from transformers import AutoConfig, AutoTokenizer
+
+from modernbert import write_encoder
 
 
 BUNDLE_DIR = Path(__file__).resolve().parents[1] / "public" / "models"
@@ -87,6 +88,8 @@ def linear_head_payload(meta: dict, state: dict[str, torch.Tensor], tokenizer,
     """Portable FP32 head; the input is the *unnormalized* masked mean."""
     weight = state["head.weight"].detach().float().cpu()
     bias = state["head.bias"].detach().float().cpu()
+    if weight.ndim != 2 or weight.shape[0] != 1 or bias.shape != (1,):
+        raise ValueError("Expected a single-output linear classifier head")
     return {
         "format": "wizard-boxer-linear-v1",
         "embedding_size": weight.shape[1],
@@ -107,26 +110,11 @@ def convert(args: argparse.Namespace) -> Path:
     if outfile.suffix != ".gguf":
         raise ValueError("--outfile must end in .gguf")
     headfile = outfile.with_suffix(".head.json")
-    llama_cpp = args.llama_cpp.resolve()
-    sys.path[:0] = [str(llama_cpp / "gguf-py"), str(llama_cpp)]
-    import gguf
-    from conversion.bert import ModernBertModel
-
     meta, state = load_checkpoint(weights, meta_file)
     backbone_dir = resolve_backbone(meta, args.backbone_dir, args.revision, args.offline)
     config = AutoConfig.from_pretrained(backbone_dir, local_files_only=True, trust_remote_code=False)
-    max_length = meta.get("max_length", 512)
     tensors = {name.removeprefix("encoder."): tensor for name, tensor in state.items()
                if name.startswith("encoder.")}
-    hparams = json.loads((backbone_dir / "config.json").read_text(encoding="utf-8"))
-    hparams.update({
-        "architectures": ["ModernBertModel"],
-        "max_position_embeddings": max_length,
-        # ModernBERT's actual LayerNorm uses norm_eps.
-        "layer_norm_eps": config.norm_eps,
-    })
-    hparams.pop("id2label", None)
-    hparams.pop("classifier_pooling", None)
     provenance = {
         "checkpoint": name,
         "weights_sha256": sha256(weights),
@@ -137,43 +125,21 @@ def convert(args: argparse.Namespace) -> Path:
         "tokenizer_sha256": sha256(backbone_dir / "tokenizer.json"),
         "outtype": args.outtype,
         "output_mode": "mean-embeddings",
+        "exporter": "wizbox-modernbert",
+        "gguf_version": version("gguf"),
     }
-    try:
-        provenance["llama_cpp_commit"] = subprocess.check_output(
-            ["git", "-C", str(llama_cpp), "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL,
-        ).strip()
-    except (OSError, subprocess.CalledProcessError):
-        provenance["llama_cpp_commit"] = None
 
     tokenizer = AutoTokenizer.from_pretrained(backbone_dir, local_files_only=True, trust_remote_code=False)
     head = linear_head_payload(meta, state, tokenizer, provenance)
+    if head["embedding_size"] != config.hidden_size:
+        raise ValueError("Classifier head width does not match the ModernBERT embedding size")
     head_json = json.dumps(head, sort_keys=True, indent=2, allow_nan=False) + "\n"
 
-    class DetectorModel(ModernBertModel):
-        model_arch = ModernBertModel.model_arch
-
-        def index_tensors(self, remote_hf_model_id=None):
-            return {name: (lambda value=value: value) for name, value in tensors.items()}
-
-        def set_gguf_parameters(self):
-            super().set_gguf_parameters()
-            self.gguf_writer.add_pooling_type(gguf.PoolingType.MEAN)
-            self.gguf_writer.add_embedding_length_out(config.hidden_size)
-            self.gguf_writer.add_string("wizard_boxer.metadata", json.dumps(meta, sort_keys=True))
-            self.gguf_writer.add_string("wizard_boxer.export", json.dumps(provenance, sort_keys=True))
-            self.gguf_writer.add_string("wizard_boxer.output", "mean-embeddings")
-            self.gguf_writer.add_bool("wizard_boxer.normalize_embeddings", False)
-
-    ftype = {"f32": gguf.LlamaFileType.ALL_F32, "f16": gguf.LlamaFileType.MOSTLY_F16,
-             "bf16": gguf.LlamaFileType.MOSTLY_BF16}[args.outtype]
     outfile.parent.mkdir(parents=True, exist_ok=True)
     # Write beside the destination, then rename; failures leave an existing GGUF intact.
     with tempfile.TemporaryDirectory(prefix=".wizard-boxer-", dir=outfile.parent) as tmp:
         pending = Path(tmp) / "model.gguf"
-        # llama.cpp uses this name substring to enable [MASK]'s lstrip attribute.
-        exporter = DetectorModel(backbone_dir, ftype, pending, hparams=hparams,
-                                 model_name=f"Wizard Boxer modern-bert {name}", eager=True)
-        exporter.write()
+        write_encoder(pending, tensors, config, backbone_dir, tokenizer, meta, provenance, name, args.outtype)
         pending_head = Path(tmp) / "model.head.json"
         pending_head.write_text(head_json, encoding="utf-8")
         if outfile.parent == BUNDLE_DIR:
@@ -204,7 +170,6 @@ def main() -> None:
     parser.add_argument("model", type=Path,
                         help="Checkpoint directory (weights.pt + meta.json) or full .safetensors release")
     parser.add_argument("--meta", type=Path, help="Metadata JSON (default: <stem>_meta.json or meta.json)")
-    parser.add_argument("--llama-cpp", type=Path, required=True, help="Recent llama.cpp source checkout")
     parser.add_argument("--outfile", type=Path, help="Default: public/models/<checkpoint-name>-OUTTYPE.gguf")
     parser.add_argument("--outtype", choices=("f32", "f16", "bf16"), default="f16")
     parser.add_argument("--autoload", action="store_true", help="Automatically load the bundled model when the page opens")

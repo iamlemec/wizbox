@@ -1,7 +1,17 @@
 import './style.css';
 import { aggregate, makeWindows, normalizeText, resolveThreshold, words, type PaperRule, type TextWindow } from './detector';
 import { DetectorEngine, type ExecutionMode } from './engine';
-import { getBundledModel, type BundledModel } from './bundled-model';
+
+interface BundledModel {
+  label: string;
+  modelUrl: string;
+  headUrl: string;
+  autoload: boolean;
+}
+
+declare const __BUNDLED_MODEL_CONFIG__: {
+  label: string; model: string; head: string; version?: string; autoload?: boolean;
+} | null;
 
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const textInput = get<HTMLTextAreaElement>('text');
@@ -122,9 +132,28 @@ executionMode.addEventListener('change', () => {
 });
 refresh();
 
+function getBundledModel(): BundledModel | null {
+  const config = __BUNDLED_MODEL_CONFIG__;
+  if (!config) return null;
+  const modelsUrl = new URL(`${import.meta.env.BASE_URL}models/`, document.baseURI);
+  if (typeof config?.label !== 'string' || !config.label ||
+      typeof config.model !== 'string' || !config.model ||
+      typeof config.head !== 'string' || !config.head ||
+      (config.version !== undefined && (typeof config.version !== 'string' || !config.version)) ||
+      (config.autoload !== undefined && typeof config.autoload !== 'boolean')) {
+    throw new Error('Invalid bundled model configuration. Re-export the model with gguf/convert.py.');
+  }
+  const modelUrl = new URL(config.model, modelsUrl), headUrl = new URL(config.head, modelsUrl);
+  if (![modelUrl, headUrl].every(url => ['http:', 'https:'].includes(url.protocol))) {
+    throw new Error('Bundled model URLs must use HTTP or HTTPS.');
+  }
+  if (config.version) modelUrl.searchParams.set('v', config.version);
+  return { label: config.label, modelUrl: modelUrl.href, headUrl: headUrl.href, autoload: config.autoload === true };
+}
+
 async function initializeBundledModel() {
   try {
-    bundledModel = await getBundledModel();
+    bundledModel = getBundledModel();
     get('bundled-detail').hidden = !!bundledModel;
     get('bundled-detail').textContent = bundledModel ? '' : 'No bundled model. Export one with gguf/convert.py.';
     loadBundled.title = bundledModel?.label ?? '';

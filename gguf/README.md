@@ -12,8 +12,7 @@ Run from the wizbox repository root with the latest release in `models/`:
 
 ```sh
 python -m pip install -r gguf/requirements.txt
-python gguf/convert.py models/v3_r1_ft.safetensors \
-  --llama-cpp ../llama.cpp --offline
+python gguf/convert.py models/v3_r1_ft.safetensors --offline
 npm run dev
 ```
 
@@ -43,11 +42,23 @@ precision. `--outfile PATH.gguf` chooses a different output filename or director
 Exports outside `public/models/` produce only the GGUF/head pair and leave the
 app configuration alone.
 
-The converter uses `conversion/bert.py` and `gguf-py` from the supplied
-llama.cpp checkout. Only backbone configuration and tokenizer assets are
-downloaded; encoder weights come from the trained checkpoint. `--offline`
+The converter uses the published Python `gguf` package and the local
+`modernbert.py` exporter; no llama.cpp checkout is needed. Only backbone
+configuration and tokenizer assets are downloaded; encoder weights come from the
+trained checkpoint. `--offline`
 uses cached assets. `--backbone-dir PATH` supplies local assets, or
 `--revision COMMIT` pins their Hugging Face revision.
+
+The exporter validates the full encoder tensor set and shapes, preserves the
+ModernBERT byte-level BPE tokenizer, and records the installed `gguf` version
+in the export provenance. Other tokenizer architectures are rejected.
+
+If `gguf` was previously installed in editable mode from a llama.cpp checkout,
+replace that installation with the published package:
+
+```sh
+python -m pip install --force-reinstall --no-deps gguf==0.19.0
+```
 
 The browser loads the configured GGUF and JSON head directly. Exports are
 written to temporary files before replacing the destination pair.

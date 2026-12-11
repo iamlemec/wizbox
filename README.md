@@ -19,6 +19,10 @@ npm run dev
 Open http://127.0.0.1:5173 and click **Load bundled detector**, paste text, and click
 **Analyze text**.
 
+Vite automatically selects a single `.gguf` and its matching `.head.json` in
+`public/models/`. With multiple models, `default.json` selects one. Restart the
+development server or rebuild after changing the model files or configuration.
+
 ## Convert the model
 
 The converter writes directly into `public/models/` and selects the model for
@@ -26,8 +30,7 @@ both development and the next production build. Run from this repository:
 
 ```sh
 python -m pip install -r gguf/requirements.txt
-python gguf/convert.py models/v3_r1_ft.safetensors \
-  --llama-cpp ../llama.cpp --offline
+python gguf/convert.py models/v3_r1_ft.safetensors
 npm run dev
 ```
 

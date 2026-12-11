@@ -34,16 +34,16 @@ python gguf/convert.py models/v3_r1_ft.safetensors
 npm run dev
 ```
 
-F16 is the default. The command produces:
+F32 is the default for browser GPU compatibility. The command produces:
 
-- `public/models/v3_r1_ft-f16.gguf`: encoder weights, about 286 MiB.
-- `public/models/v3_r1_ft-f16.head.json`: FP32 classifier, preprocessing,
+- `public/models/v3_r1_ft-f32.gguf`: encoder weights, about 570 MiB.
+- `public/models/v3_r1_ft-f32.head.json`: FP32 classifier, preprocessing,
   thresholds, and provenance.
 - `public/models/default.json`: selects the model for the app.
 
 The matching `v3_r1_ft_meta.json` is discovered automatically. Use `--meta PATH`
 for another metadata filename, or pass a training directory containing
-`weights.pt` and `meta.json`. `--outtype f32` and `--outtype bf16` select other
+`weights.pt` and `meta.json`. `--outtype f16` and `--outtype bf16` select other
 precisions. `--outfile PATH.gguf` exports to another location;
 See the [conversion guide](gguf/README.md) for details.
 

@@ -171,7 +171,8 @@ def main() -> None:
                         help="Checkpoint directory (weights.pt + meta.json) or full .safetensors release")
     parser.add_argument("--meta", type=Path, help="Metadata JSON (default: <stem>_meta.json or meta.json)")
     parser.add_argument("--outfile", type=Path, help="Default: public/models/<checkpoint-name>-OUTTYPE.gguf")
-    parser.add_argument("--outtype", choices=("f32", "f16", "bf16"), default="f16")
+    parser.add_argument("--outtype", choices=("f32", "f16", "bf16"), default="f32",
+                        help="Output precision (default: %(default)s)")
     parser.add_argument("--autoload", action="store_true", help="Automatically load the bundled model when the page opens")
     backbone = parser.add_mutually_exclusive_group()
     backbone.add_argument("--backbone-dir", type=Path, help="Local backbone config/tokenizer directory")

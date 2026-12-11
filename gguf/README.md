@@ -16,11 +16,11 @@ python gguf/convert.py models/v3_r1_ft.safetensors --offline
 npm run dev
 ```
 
-Conversion defaults to F16 and writes directly into this repository's
+Conversion defaults to F32 for browser GPU compatibility and writes directly into this repository's
 `public/models/`:
 
-- `v3_r1_ft-f16.gguf`: encoder with MEAN pooling and its full embedding dimension.
-- `v3_r1_ft-f16.head.json`: FP32 classifier, token IDs, preprocessing, thresholds,
+- `v3_r1_ft-f32.gguf`: encoder with MEAN pooling and its full embedding dimension.
+- `v3_r1_ft-f32.head.json`: FP32 classifier, token IDs, preprocessing, thresholds,
   and provenance.
 - `default.json`: selects the exported pair for the app, with a versioned URL
   to avoid stale browser caches.
@@ -36,7 +36,7 @@ A directory with exactly one `.safetensors` file also works; directories with
 multiple releases require an explicit weights path. In a training directory,
 `weights.pt` takes precedence. Export provenance hashes the actual input weights.
 
-Use `--outtype f32` or `--outtype bf16` for another precision; norms and the JSON
+Use `--outtype f16` or `--outtype bf16` for another precision; norms and the JSON
 head remain FP32. An FP32 export of an FP16 release retains the release's original
 precision. `--outfile PATH.gguf` chooses a different output filename or directory.
 Exports outside `public/models/` produce only the GGUF/head pair and leave the

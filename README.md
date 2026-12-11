@@ -1,15 +1,12 @@
 # Wizard Boxer web interface
 
-Run Wizard Boxer's ModernBERT detector entirely in the browser using stock
-[@wllama/wllama](https://github.com/ngxson/wllama), mean-pooled embeddings, and a
-small JavaScript linear classifier. Text is processed locally in the browser.
-The application bundles both the main and compatibility WASM;
-it does not fetch runtime assets from a CDN.
+Run the [Wizard Boxer](https://github.com/benjamin-recht/wizard-boxer) AI text
+detector entirely in the browser using stock [@wllama/wllama](https://github.com/ngxson/wllama).
 
 ## Run
 
-Put the GGUF file and metadata file in `public/models`. Or see the conversion
-instructions below. Then run:
+Put the GGUF file and classifier head in `public/models`. Or get a Wizard Boxer
+release and see the conversion instructions below. Then run:
 
 ```sh
 npm install
@@ -25,7 +22,8 @@ development server or rebuild after changing the model files or configuration.
 
 ## Convert the model
 
-The converter writes directly into `public/models/` and selects the model for
+The converter reads Wizard Boxer safetensors and metadata and
+writes directly into `public/models/` and selects the model for
 both development and the next production build. Run from this repository:
 
 ```sh

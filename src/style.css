@@ -20,8 +20,7 @@ a { color: inherit; text-underline-offset: 3px; }
 h1, h2, p { margin-top: 0; }
 ::selection { color: #fff; background: #222; }
 
-button:focus-visible, a:focus-visible, input:focus-visible,
-select:focus-visible, summary:focus-visible, textarea:focus-visible {
+button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible {
   outline: 2px solid #111;
   outline-offset: 3px;
 }
@@ -129,19 +128,25 @@ h1 {
 }
 
 select {
+  appearance: none;
   display: block;
   width: 100%;
   min-width: 0;
   min-height: 42px;
-  padding: 8px;
+  padding: 8px 36px 8px 8px;
   border: 1px solid var(--rule);
   border-radius: 0;
-  background: #fff;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23606060' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px 8px;
   color: #111;
   font-size: 14px;
   line-height: 1.4;
 }
-select:disabled { color: #777; background: #f3f3f3; border-color: #d0d0d0; cursor: default; }
+select:disabled { color: #777; background-color: #f3f3f3; border-color: #d0d0d0; cursor: default; }
+select:focus, textarea:focus { outline: none; }
 
 .model-status {
   display: flex;
@@ -162,7 +167,7 @@ textarea {
   width: 100%;
   height: 480px;
   min-height: 300px;
-  resize: vertical;
+  resize: none;
   border: 1px solid var(--rule);
   border-radius: 0;
   background: #fff;
@@ -172,7 +177,15 @@ textarea {
   line-height: 1.8;
 }
 textarea::placeholder { color: #777; }
-textarea:focus-visible { outline-width: 1px; outline-offset: 0; }
+textarea::-webkit-scrollbar { width: 6px; height: 6px; }
+textarea::-webkit-scrollbar-track { background: transparent; }
+textarea::-webkit-scrollbar-thumb { background: #aaa; }
+textarea::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+textarea::-webkit-scrollbar-corner { background: transparent; }
+
+@supports not selector(::-webkit-scrollbar) {
+  textarea { scrollbar-width: thin; scrollbar-color: #aaa transparent; }
+}
 
 .text-meta {
   display: flex;

@@ -1,4 +1,4 @@
-# Wizard Boxer web interface
+# Wizbox
 
 Run the [Wizard Boxer](https://github.com/benjamin-recht/wizard-boxer) AI text
 detector entirely in the browser using stock [@wllama/wllama](https://github.com/ngxson/wllama).

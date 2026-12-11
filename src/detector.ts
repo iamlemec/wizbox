@@ -11,6 +11,7 @@ export interface LinearHead {
     backbone: string;
     max_length?: number;
     mask_digits?: boolean;
+    collapse_whitespace?: boolean;
     pooling?: string;
     head_type?: string;
     thresholds?: Record<string, number>;
@@ -33,6 +34,7 @@ export function parseHead(text: string): LinearHead {
   if (!m || m.model_type !== 'neural-finetune' || typeof m.backbone !== 'string' ||
       (m.pooling ?? 'mean') !== 'mean' || (m.head_type ?? 'linear') !== 'linear' ||
       (m.mask_digits !== undefined && typeof m.mask_digits !== 'boolean') ||
+      (m.collapse_whitespace !== undefined && typeof m.collapse_whitespace !== 'boolean') ||
       !Number.isInteger(m.max_length ?? 512) || (m.max_length ?? 512) < 2 ||
       (m.max_length ?? 512) > 8192 || !h.provenance ||
       h.provenance.output_mode !== 'mean-embeddings' ||
@@ -56,9 +58,15 @@ export const words = (text: string) => text.split(whitespace).filter(Boolean);
 const trim = (text: string) => text.replace(/^[\p{White_Space}\u001c-\u001f]+|[\p{White_Space}\u001c-\u001f]+$/gu, '');
 
 /** Port of wizard-boxer/data_utils.py. Keep ordering identical. */
-export function normalizeText(text: string, maskDigits = false): string {
+export function normalizeText(text: string, maskDigits = false, collapseWhitespace = false): string {
   let result = text.normalize('NFKC')
-    .replace(/\r\n?/g, '\n')
+    .replace(/\r\n?/g, '\n');
+  if (collapseWhitespace) {
+    result = result
+      .replace(/([A-Za-z])-[\p{White_Space}\u001c-\u001f]*\n[\p{White_Space}\u001c-\u001f]*([a-z])/gu, '$1$2')
+      .replace(/(?<=[A-Za-z)"'])([.?!,;])(\p{Decimal_Number}{1,3})(?=[\p{White_Space}\u001c-\u001f]|$)/gu, '$1');
+  }
+  result = result
     .replace(/\[([^\]]+)\]\(_URL_\p{Decimal_Number}+_\)/gu, '$1')
     .replace(/_URL_\p{Decimal_Number}+_/gu, '')
     .replace(/([a-z])\.([A-Z][a-z])/g, '$1. $2')
@@ -66,6 +74,7 @@ export function normalizeText(text: string, maskDigits = false): string {
     .replace(/[‘’]/g, "'")
     .replace(/[“”]/g, '"');
   if (maskDigits) result = result.replace(/\p{Decimal_Number}+(?:[.,]\p{Decimal_Number}+)*/gu, '0');
+  if (collapseWhitespace) return trim(result.replace(/[\p{White_Space}\u001c-\u001f]+/gu, ' '));
   return trim(result.replace(/\n{3,}/g, '\n\n'));
 }
 

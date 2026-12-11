@@ -1,4 +1,5 @@
 torch>=2.3
+safetensors>=0.4
 transformers>=4.48
 huggingface-hub>=0.27
 numpy>=1.26

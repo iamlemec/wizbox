@@ -14,12 +14,52 @@ import tempfile
 
 import torch
 from huggingface_hub import snapshot_download
+from safetensors.torch import load_file
 from transformers import AutoConfig, AutoTokenizer
 
 
-def load_checkpoint(model_dir: Path) -> tuple[dict, dict[str, torch.Tensor]]:
-    meta = json.loads((model_dir / "meta.json").read_text(encoding="utf-8"))
-    state = torch.load(model_dir / "weights.pt", map_location="cpu", weights_only=True, mmap=True)
+BUNDLE_DIR = Path(__file__).resolve().parents[1] / "public" / "models"
+
+
+def checkpoint_files(model: Path, meta_file: Path | None = None) -> tuple[Path, Path]:
+    """Resolve training directories or full safetensors releases and their metadata."""
+    if model.is_dir():
+        if (model / "weights.pt").is_file():
+            weights = model / "weights.pt"
+        else:
+            candidates = sorted(model.glob("*.safetensors"))
+            if len(candidates) != 1:
+                raise ValueError(f"{model}: expected weights.pt or one .safetensors file; "
+                                 "pass the desired .safetensors path explicitly")
+            weights = candidates[0]
+    else:
+        weights = model
+    if not weights.is_file():
+        raise FileNotFoundError(f"Checkpoint weights not found: {weights}")
+    if weights.suffix not in (".pt", ".safetensors"):
+        raise ValueError(f"Unsupported checkpoint format: {weights}; expected .pt or .safetensors")
+    if meta_file is None:
+        meta_file = weights.parent / "meta.json"
+        if weights.suffix == ".safetensors":
+            release_meta = weights.with_name(f"{weights.stem}_meta.json")
+            if release_meta.is_file() or not meta_file.is_file():
+                meta_file = release_meta
+    if not meta_file.is_file():
+        raise FileNotFoundError(f"Checkpoint metadata not found: {meta_file}; use --meta PATH")
+    return weights, meta_file
+
+
+def checkpoint_name(weights: Path) -> str:
+    return weights.stem if weights.suffix == ".safetensors" else weights.parent.name
+
+
+def load_checkpoint(model: Path, meta_file: Path | None = None) -> tuple[dict, dict[str, torch.Tensor]]:
+    weights, meta_file = checkpoint_files(model, meta_file)
+    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    if weights.suffix == ".safetensors":
+        state = load_file(str(weights), device="cpu")
+    else:
+        state = torch.load(weights, map_location="cpu", weights_only=True, mmap=True)
     return meta, state
 
 
@@ -61,15 +101,18 @@ def linear_head_payload(meta: dict, state: dict[str, torch.Tensor], tokenizer,
 
 
 def convert(args: argparse.Namespace) -> Path:
-    model_dir = args.model.resolve()
-    outfile = (args.outfile or model_dir / f"{model_dir.name}-browser-{args.outtype}.gguf").resolve()
+    weights, meta_file = checkpoint_files(args.model.resolve(), args.meta)
+    name = checkpoint_name(weights)
+    outfile = (args.outfile or BUNDLE_DIR / f"{name}-{args.outtype}.gguf").resolve()
+    if outfile.suffix != ".gguf":
+        raise ValueError("--outfile must end in .gguf")
     headfile = outfile.with_suffix(".head.json")
     llama_cpp = args.llama_cpp.resolve()
     sys.path[:0] = [str(llama_cpp / "gguf-py"), str(llama_cpp)]
     import gguf
     from conversion.bert import ModernBertModel
 
-    meta, state = load_checkpoint(model_dir)
+    meta, state = load_checkpoint(weights, meta_file)
     backbone_dir = resolve_backbone(meta, args.backbone_dir, args.revision, args.offline)
     config = AutoConfig.from_pretrained(backbone_dir, local_files_only=True, trust_remote_code=False)
     max_length = meta.get("max_length", 512)
@@ -85,8 +128,8 @@ def convert(args: argparse.Namespace) -> Path:
     hparams.pop("id2label", None)
     hparams.pop("classifier_pooling", None)
     provenance = {
-        "checkpoint": model_dir.name,
-        "weights_sha256": sha256(model_dir / "weights.pt"),
+        "checkpoint": name,
+        "weights_sha256": sha256(weights),
         "backbone": meta["backbone"],
         "backbone_revision": args.revision,
         "backbone_snapshot": backbone_dir.name if backbone_dir.parent.name == "snapshots" else None,
@@ -132,22 +175,42 @@ def convert(args: argparse.Namespace) -> Path:
         pending = Path(tmp) / "model.gguf"
         # llama.cpp uses this name substring to enable [MASK]'s lstrip attribute.
         exporter = DetectorModel(backbone_dir, ftype, pending, hparams=hparams,
-                                 model_name=f"Wizard Boxer modern-bert {model_dir.name}", eager=True)
+                                 model_name=f"Wizard Boxer modern-bert {name}", eager=True)
         exporter.write()
         pending_head = Path(tmp) / "model.head.json"
         pending_head.write_text(head_json, encoding="utf-8")
+        if outfile.parent == BUNDLE_DIR:
+            bundle = {
+                "label": f"{name} · {args.outtype.upper()}",
+                "model": outfile.name,
+                "head": headfile.name,
+                "version": sha256(pending),
+                "autoload": args.autoload,
+            }
+            pending_config = Path(tmp) / "default.json"
+            pending_config.write_text(json.dumps(bundle, indent=2) + "\n", encoding="utf-8")
         # Each rename is atomic. A crash between them is detected by head_sha256.
         os.replace(pending, outfile)
         os.replace(pending_head, headfile)
+        if outfile.parent == BUNDLE_DIR:
+            # Select the model only after both files are ready.
+            os.replace(pending_config, BUNDLE_DIR / "default.json")
+            for path in BUNDLE_DIR.iterdir():
+                if (path.is_file() and path not in (outfile, headfile)
+                        and (path.suffix == ".gguf" or path.name.endswith(".head.json"))):
+                    path.unlink()
     return outfile
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model", type=Path, help="Directory containing weights.pt and meta.json")
+    parser.add_argument("model", type=Path,
+                        help="Checkpoint directory (weights.pt + meta.json) or full .safetensors release")
+    parser.add_argument("--meta", type=Path, help="Metadata JSON (default: <stem>_meta.json or meta.json)")
     parser.add_argument("--llama-cpp", type=Path, required=True, help="Recent llama.cpp source checkout")
-    parser.add_argument("--outfile", type=Path, help="Default: MODEL/MODEL-browser-OUTTYPE.gguf")
-    parser.add_argument("--outtype", choices=("f32", "f16", "bf16"), default="f32")
+    parser.add_argument("--outfile", type=Path, help="Default: public/models/<checkpoint-name>-OUTTYPE.gguf")
+    parser.add_argument("--outtype", choices=("f32", "f16", "bf16"), default="f16")
+    parser.add_argument("--autoload", action="store_true", help="Automatically load the bundled model when the page opens")
     backbone = parser.add_mutually_exclusive_group()
     backbone.add_argument("--backbone-dir", type=Path, help="Local backbone config/tokenizer directory")
     backbone.add_argument("--revision", help="Hugging Face backbone revision; pin this for reproducible exports")
@@ -160,6 +223,8 @@ def main() -> None:
         parser.exit(1, f"Conversion failed: {exc}\n")
     print(f"Wrote {output}")
     print(f"Wrote {output.with_suffix('.head.json')}")
+    if output.parent == BUNDLE_DIR:
+        print(f"Updated {BUNDLE_DIR / 'default.json'}")
     print("Output is an unnormalized mean embedding. Apply the JSON linear head in JavaScript.")
 
 

@@ -1,44 +1,47 @@
 # ModernBERT browser export
 
-Convert a Wizard Boxer `weights.pt` + `meta.json` checkpoint into an encoder
-GGUF and a small JSON linear head for stock wllama. The converter assumes a
-full ModernBERT encoder with mean pooling and a single-output linear head.
+Convert a Wizard Boxer `weights.pt` + `meta.json` training checkpoint or a
+released `.safetensors` + `_meta.json` pair into an encoder GGUF and a small
+JSON linear head for stock wllama. The converter assumes a full ModernBERT
+encoder with mean pooling and a single-output linear head; legacy delta-only
+releases are not supported.
 
-## Convert and bundle
+## Convert and run
 
-Run from the wizbox repository root. Checkpoints can remain in the sibling
-training repository:
+Run from the wizbox repository root with the latest release in `models/`:
 
 ```sh
 python -m pip install -r gguf/requirements.txt
-
-python gguf/convert.py ../wizard-boxer/models/r0_ft_full_mean_linear \
+python gguf/convert.py models/v3_r1_ft.safetensors \
   --llama-cpp ../llama.cpp --offline
-
-npm run prepare-model
 npm run dev
 ```
 
-Click **Load bundled detector** to load the model. Conversion always produces:
+Conversion defaults to F16 and writes directly into this repository's
+`public/models/`:
 
-- `MODEL-browser-f32.gguf`: the encoder, with MEAN pooling and its full embedding dimension.
-- `MODEL-browser-f32.head.json`: FP32 linear weights and bias, CLS/SEP token IDs,
-  preprocessing settings, saved thresholds, and export provenance.
+- `v3_r1_ft-f16.gguf`: encoder with MEAN pooling and its full embedding dimension.
+- `v3_r1_ft-f16.head.json`: FP32 classifier, token IDs, preprocessing, thresholds,
+  and provenance.
+- `default.json`: selects the exported pair for the app, with a versioned URL
+  to avoid stale browser caches.
 
-Files are written beside the checkpoint by default. `--outfile PATH.gguf`
-chooses another destination; `--force` replaces an existing pair. The
-`-browser-` filenames are retained for compatibility with prepared models.
+Click **Load bundled detector** to load the model. Add `--autoload` to the
+conversion command to load it automatically on page open. Older GGUF/head pairs
+in `public/models/` are removed after the new pair and configuration are ready.
 
-F32 is the default. Use `--outtype f16` or `--outtype bf16` for smaller encoder
-matrices; norms and the JSON head remain FP32. To bundle a different export:
+The converter discovers `v3_r1_ft_meta.json` beside the source weights.
+`--meta PATH.json` selects metadata explicitly, for example after renaming a
+download. If `<stem>_meta.json` is absent, it falls back to adjacent `meta.json`.
+A directory with exactly one `.safetensors` file also works; directories with
+multiple releases require an explicit weights path. In a training directory,
+`weights.pt` takes precedence. Export provenance hashes the actual input weights.
 
-```sh
-python gguf/convert.py ../wizard-boxer/models/r0_ft1_full_mean_linear \
-  --llama-cpp ../llama.cpp --offline --outtype f16
-
-npm run prepare-model -- --model \
-  ../wizard-boxer/models/r0_ft1_full_mean_linear/r0_ft1_full_mean_linear-browser-f16.gguf
-```
+Use `--outtype f32` or `--outtype bf16` for another precision; norms and the JSON
+head remain FP32. An FP32 export of an FP16 release retains the release's original
+precision. `--outfile PATH.gguf` chooses a different output filename or directory.
+Exports outside `public/models/` produce only the GGUF/head pair and leave the
+app configuration alone.
 
 The converter uses `conversion/bert.py` and `gguf-py` from the supplied
 llama.cpp checkout. Only backbone configuration and tokenizer assets are
@@ -74,28 +77,12 @@ const logit = embedding.reduce((sum, x, i) => sum + x * head.weights[i], head.bi
 const p_ai = 1 / (1 + Math.exp(-logit));
 ```
 
-`preprocessing.py` mirrors the training repository's text normalization.
-The browser implements the same cleanup, word windows, CLS/SEP-preserving
-truncation, saved thresholds, and document aggregation.
-
-## Validation
-
-```sh
-python -m unittest discover -s gguf -p 'test_*.py'
-python scripts/reference.py \
-  ../wizard-boxer/models/r0_ft_full_mean_linear test-results/reference.json
-
-# With the prepared model served by npm run dev:
-npm run test:browser
-```
-
-The browser test compares token IDs and logits against eight FP32 PyTorch
-reference cases, including Unicode cleanup, empty text, and truncation.
-Use the matching checkpoint when generating references. Set `ATOL=0.05` for
-F16 or `ATOL=0.1` for BF16 CPU comparisons. See the [main README](../README.md)
-for bundled loading and GPU checks.
+The browser follows the training repository's text cleanup, word windows, CLS/SEP-preserving
+truncation, saved thresholds, and document aggregation. Releases with
+`collapse_whitespace: true` enable upstream PDF cleanup (line-break hyphens,
+footnote markers, and whitespace collapse) before tokenization and windowing.
 
 ## License
 
-The conversion tools and copied preprocessing helper retain Wizard Boxer's
+The conversion tools retain Wizard Boxer's
 [MIT license](LICENSE).

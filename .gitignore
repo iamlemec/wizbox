@@ -1,8 +1,8 @@
 node_modules/
 dist/
-test-results/
 public/models/
 *.log
 __pycache__/
 *.py[cod]
 .venv/
+models/

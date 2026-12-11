@@ -19,6 +19,7 @@ let bundledModel: BundledModel | null = null;
 let results: (TextWindow & { p: number; logit: number; tokens: number; truncated: boolean })[] = [];
 let elapsed = 0;
 const pct = (value: number) => `${(value * 100).toFixed(2)}%`;
+const normalizedInput = () => normalizeText(textInput.value, false, engine.head?.metadata.collapse_whitespace ?? false);
 
 function showError(error: unknown) {
   errorBox.textContent = error instanceof Error ? error.message : String(error);
@@ -26,7 +27,7 @@ function showError(error: unknown) {
 }
 function resetResult() { results = []; resultBox.hidden = true; errorBox.hidden = true; }
 function refresh() {
-  const count = words(normalizeText(textInput.value)).length;
+  const count = words(normalizedInput()).length;
   get('word-count').textContent = `${count.toLocaleString()} words`;
   loadBundled.disabled = busy || !!engine.head || !bundledModel;
   loadBundled.textContent = engine.head ? 'Detector loaded' : 'Load bundled detector';
@@ -47,7 +48,7 @@ function renderResult() {
   const fallback = !Object.hasOwn(engine.head.metadata.thresholds ?? {}, operatingPoint.value);
   get('result-detail').textContent = `${summary.flagged} of ${results.length} ${results.length === 1 ? 'window clears' : 'windows clear'} the ${threshold.toFixed(5)} threshold${fallback ? ' (fallback; not separately calibrated)' : ''}. ${results.length > 1 ? `Document score uses ${paperRule.selectedOptions[0].text.toLowerCase()}. ` : ''}Completed in ${(elapsed / 1000).toFixed(1)}s.`;
   const notes: string[] = [];
-  if (words(normalizeText(textInput.value)).length < 50) notes.push('Short passage: the detector was trained on passages of 50+ words.');
+  if (words(normalizedInput()).length < 50) notes.push('Short passage: the detector was trained on passages of 50+ words.');
   const truncated = results.filter(r => r.truncated).length;
   if (truncated) notes.push(`${truncated} ${truncated === 1 ? 'window was' : 'windows were'} truncated to ${engine.head.metadata.max_length ?? 512} tokens, including special tokens.`);
   get('result-warning').textContent = notes.join(' ');
@@ -96,7 +97,7 @@ unload.addEventListener('click', async () => {
 analyze.addEventListener('click', async () => {
   if (busy || dirty || !engine.head) return;
   busy = true; cancelled = false; resetResult(); refresh();
-  const windows = makeWindows(normalizeText(textInput.value));
+  const windows = makeWindows(normalizedInput());
   progressArea.hidden = false; progress.max = windows.length; progress.value = 0;
   const start = performance.now();
   try {
@@ -125,7 +126,7 @@ async function initializeBundledModel() {
   try {
     bundledModel = await getBundledModel();
     get('bundled-detail').hidden = !!bundledModel;
-    get('bundled-detail').textContent = bundledModel ? '' : 'No bundled model. Run npm run prepare-model to add one.';
+    get('bundled-detail').textContent = bundledModel ? '' : 'No bundled model. Export one with gguf/convert.py.';
     loadBundled.title = bundledModel?.label ?? '';
     if (bundledModel) {
       refresh();

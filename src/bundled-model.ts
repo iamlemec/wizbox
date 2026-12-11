@@ -16,12 +16,14 @@ export async function getBundledModel(): Promise<BundledModel | null> {
   if (typeof config?.label !== 'string' || !config.label ||
       typeof config.model !== 'string' || !config.model ||
       typeof config.head !== 'string' || !config.head ||
+      (config.version !== undefined && (typeof config.version !== 'string' || !config.version)) ||
       (config.autoload !== undefined && typeof config.autoload !== 'boolean')) {
-    throw new Error('Invalid bundled model configuration. Run npm run prepare-model again.');
+    throw new Error('Invalid bundled model configuration. Re-export the model with gguf/convert.py.');
   }
   const modelUrl = new URL(config.model, configUrl), headUrl = new URL(config.head, configUrl);
   if (![modelUrl, headUrl].every(url => ['http:', 'https:'].includes(url.protocol))) {
     throw new Error('Bundled model URLs must use HTTP or HTTPS.');
   }
+  if (config.version) modelUrl.searchParams.set('v', config.version);
   return { label: config.label, modelUrl: modelUrl.href, headUrl: headUrl.href, autoload: config.autoload === true };
 }

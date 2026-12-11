@@ -134,7 +134,8 @@ export class DetectorEngine {
 
   async score(text: string) {
     if (!this.runtime || !this.head) throw new Error('Load a detector first.');
-    const prepared = normalizeText(text, this.head.metadata.mask_digits ?? false);
+    const prepared = normalizeText(text, this.head.metadata.mask_digits ?? false,
+      this.head.metadata.collapse_whitespace ?? false);
     const allTokens = await this.runtime.tokenize(prepared, { addSpecial: true, parseSpecial: true });
     const tokens = truncateTokens(allTokens, this.head.metadata.max_length ?? 512, this.head.special_tokens.sep);
     if (tokens[0] !== this.head.special_tokens.cls || tokens.at(-1) !== this.head.special_tokens.sep) {

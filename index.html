@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="description" content="Run Wizard Boxer AI text detection locally in your browser." />
+    <title>Wizbox · Local AI text detector</title>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="masthead">
+        <span class="brand">Wizbox</span>
+      </header>
+      <main>
+        <section class="intro"><h1>Local AI text detector</h1></section>
+        <div class="workspace">
+          <aside class="sidebar" aria-label="Detector settings">
+            <section class="model-card" aria-labelledby="model-heading">
+              <h2 id="model-heading">MODEL</h2>
+              <button id="load-bundled" class="button secondary" disabled>Load bundled detector</button>
+              <p id="bundled-detail" class="small muted" hidden></p>
+              <label class="model-label" for="execution-mode">Acceleration</label>
+              <select id="execution-mode"><option value="auto" selected>Auto · GPU when available</option><option value="cpu">CPU only</option></select>
+              <div class="model-status" role="status"><span id="status-dot" class="dot neutral"></span><span id="model-status">No model loaded</span></div>
+              <button id="unload" class="text-button" hidden>Unload model</button>
+            </section>
+            <section class="config-card" aria-labelledby="config-heading">
+              <h2 id="config-heading">CONFIG</h2>
+              <div class="analysis-settings">
+                <label for="operating-point">Sensitivity<select id="operating-point"><option value="fpr_0.001">Conservative · 0.1% target</option><option value="fpr_0.0001">Strict · 0.01% target</option><option value="fpr_0.01">Sensitive · 1% target</option><option value="thr_0.5">Standard · 0.5 threshold</option></select></label>
+                <label for="paper-rule">Document rule<select id="paper-rule"><option value="k2">Second-highest window</option><option value="max">Highest window</option><option value="mean">Average of windows</option></select></label>
+              </div>
+            </section>
+            <section class="about-card" aria-labelledby="about-heading">
+              <h2 id="about-heading">ABOUT</h2>
+              <p class="small muted">All detection runs locally in your browser. Your text stays on your device.</p>
+              <p class="small muted">Powered by <a href="https://github.com/benjamin-recht/wizard-boxer" target="_blank" rel="noopener noreferrer">Wizard Boxer</a>, an open-source AI text detector.</p>
+            </section>
+          </aside>
+          <section class="editor-card" aria-label="Text analysis">
+            <label class="sr-only" for="text">Text to analyze</label>
+            <textarea id="text" spellcheck="false" placeholder="Paste text to analyze…"></textarea>
+            <div class="text-meta"><span id="word-count">0 words</span><button id="clear" class="text-button">Clear</button></div>
+            <div class="analyze-row"><button id="analyze" class="button primary" disabled>Analyze text</button></div>
+            <div id="progress-area" hidden><progress id="progress" max="1" value="0"></progress><div class="progress-line"><span id="progress-label" role="status"></span><button id="cancel" class="text-button">Stop after this window</button></div></div>
+            <p id="error" role="alert" hidden></p>
+            <section id="result" class="result" aria-live="polite" hidden>
+              <div class="result-top"><h2 id="verdict"></h2><div class="score"><strong id="score"></strong><span>AI pattern score</span></div></div>
+              <div class="meter" aria-hidden="true"><div id="meter-fill"></div><span id="threshold-marker"></span></div>
+              <p id="result-detail"></p><p id="result-warning" class="small"></p>
+              <details><summary>Window scores</summary><div class="table-scroll"><table><thead><tr><th>Window</th><th>Words</th><th>Tokens</th><th>AI score</th><th>Threshold</th></tr></thead><tbody id="window-results"></tbody></table></div></details>
+            </section>
+          </section>
+        </div>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
